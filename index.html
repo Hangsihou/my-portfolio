@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="我的資產">
+<title>我的資產</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f7;--ink:#14202b;--mu:#6b7785;--ln:#dfe4e9;--up:#d6342c;--dn:#1a8a55;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f151b;--ink:#e8edf2;--mu:#8a98a6;--ln:#26323d;--up:#ff6b5f;--dn:#3ccf8e;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans TC",system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:0 auto;padding:22px 18px 48px}
+.up{color:var(--up)}.dn{color:var(--dn)}.mu{color:var(--mu)}.s{font-size:12.5px}
+h1{font-size:14px;font-weight:500;color:var(--mu);margin:0}
+.big{font-size:48px;font-weight:700;line-height:1.1;margin:8px 0 0;letter-spacing:-.5px}
+.pct{font-size:20px;font-weight:500}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0;padding:14px 0;border:solid var(--ln);border-width:1px 0}
+.sum b{display:block;font-size:16px;font-weight:500}
+#chart svg{width:100%;height:150px;display:block}#chart div{display:flex;justify-content:space-between;margin-top:4px}
+h2{font-size:14px;font-weight:500;color:var(--mu);margin:28px 0 4px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:1fr auto auto;gap:14px;padding:12px 0;border-bottom:1px solid var(--ln)}
+li .r{text-align:right;min-width:84px}li b{font-weight:500}li span{margin-right:8px}
+#gate{max-width:320px;margin:30vh auto 0;padding:0 18px}
+input,button{font:inherit;width:100%;padding:12px;border-radius:6px;border:1px solid var(--ln);background:transparent;color:var(--ink)}
+button{margin-top:10px;background:var(--ink);color:var(--bg);border:0;font-weight:500}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+</style></head><body>
+<div id="gate" hidden><h1>輸入密碼查看資產</h1><input id="pw" type="password" autocomplete="current-password" aria-label="密碼">
+<button id="ok">查看</button><p id="err" class="up s"></p></div>
+<main id="app" hidden>
+<h1>今日資產變動</h1><div id="day" class="big"></div><div id="daypct" class="pct"></div>
+<div id="upd" class="mu s" style="margin-top:6px"></div>
+<div class="sum"><div><span class="mu s">總市值</span><b id="val"></b></div><div><span class="mu s">總成本</span><b id="cost"></b></div><div><span class="mu s">累計損益</span><b id="pl"></b></div></div>
+<div id="chart"></div>
+<h2>持有明細　今日漲跌／市值與累計損益</h2><ul id="rows"></ul>
+<p class="mu s">金額皆為新台幣。紅色上漲、綠色下跌。基金淨值通常晚一個交易日公布，各項目日期為其資料日。</p>
+</main>
+<script>
+const $=s=>document.querySelector(s),n=(x,d=0)=>Math.abs(x).toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d}),
+sg=x=>x>0?'+':x<0?'−':'',cl=x=>x>0?'up':x<0?'dn':'mu',money=x=>sg(x)+n(x),pct=(a,b)=>b?sg(a)+n(a/b*100,2)+'%':'—';
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function dec(B,pw){const k0=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(B.s),iterations:200000,hash:'SHA-256'},k0,{name:'AES-GCM',length:256},false,['decrypt']);
+return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(B.i)},k,b64(B.c))))}
+function chart(h){const el=$('#chart');if(h.length<2){el.innerHTML='<p class="mu s">走勢圖需累積至少 2 天資料</p>';return}
+const W=600,H=150,P=6,vs=h.flatMap(x=>[x.v,x.c]),lo=Math.min(...vs),r=(Math.max(...vs)-lo)||1,
+X=i=>P+i*(W-2*P)/(h.length-1),Y=v=>H-P-(v-lo)/r*(H-2*P),L=k=>h.map((x,i)=>X(i).toFixed(1)+','+Y(x[k]).toFixed(1)).join(' ');
+el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="總市值與成本走勢"><polyline points="${L('c')}" fill="none" stroke="var(--mu)" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/><polyline points="${L('v')}" fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="mu s"><span>${h[0].d}</span><span>實線市值　虛線成本</span><span>${h[h.length-1].d}</span></div>`}
+function show(D){const t=D.total,pl=t.val-t.cost,age=(Date.now()-new Date(D.updated))/864e5;
+$('#gate').hidden=true;$('#app').hidden=false;
+$('#upd').innerHTML='更新於 '+new Date(D.updated).toLocaleString('zh-TW',{hour12:false,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+(age>3?' <b class="up">已超過 3 天未更新，請檢查 GitHub Actions</b>':'');
+$('#day').className='big '+cl(t.day);$('#day').textContent=money(t.day);
+$('#daypct').className='pct '+cl(t.day);$('#daypct').textContent=pct(t.day,t.val-t.day);
+$('#val').textContent=n(t.val);$('#cost').textContent=n(t.cost);
+$('#pl').className=cl(pl);$('#pl').textContent=money(pl)+'（'+pct(pl,t.cost)+'）';
+chart(D.hist);
+$('#rows').innerHTML=D.holdings.map(h=>{const bad=h.err||h.stale,p=h.pv?(h.px/h.pv-1)*100:0;
+return `<li><div><b>${h.name||h.id}</b><div class="mu s"><span>${h.id}</span><span>${h.px?n(h.px,h.type=='fund'?4:2):'—'}</span><span>${h.d?h.d.slice(5):''}</span>${h.err?'<b class="up">抓取失敗</b>':h.stale?'<b class="up">沿用舊資料</b>':''}</div></div>
+<div class="r ${bad?'mu':cl(h.day)}"><b>${bad?'—':money(h.day)}</b><div class="s">${bad?'':sg(p)+n(p,2)+'%'}</div></div>
+<div class="r"><b>${n(h.val)}</b><div class="s ${cl(h.pl)}">${money(h.pl)}（${pct(h.pl,h.cost)}）</div></div></li>`}).join('')}
+let B;async function go(pw){try{B=B||await (await fetch('data.enc?'+Date.now())).json();const D=await dec(B,pw);
+try{localStorage.setItem('pw',pw)}catch(e){}show(D)}catch(e){try{localStorage.removeItem('pw')}catch(_){}
+$('#err').textContent='密碼錯誤，或資料尚未產生。';$('#gate').hidden=false}}
+$('#ok').onclick=()=>go($('#pw').value);$('#pw').onkeydown=e=>e.key==='Enter'&&go($('#pw').value);
+let sp=null;try{sp=localStorage.getItem('pw')}catch(e){}sp?go(sp):$('#gate').hidden=false;
+</script></body></html>
